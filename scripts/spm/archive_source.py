@@ -26,7 +26,7 @@ def archive_source(source_root: Path, generated_root: Path, wrapper_root: Path, 
     with tarfile.open(output,'w:gz',dereference=False) as archive:
         archive.add(source_root,arcname='.',filter=source_filter)
         archive.add(generated_root,arcname='.spmforge/generated',filter=source_filter)
-        for name in ['scripts','config','toolchains','docs/how-to-build','.github','tests','README.md','COPYING','LICENSE']:
+        for name in ['scripts','config','toolchains','docs/how-to-build','.github','tests','README.md','LICENSE']:
             path=wrapper_root/name
             if path.exists():
                 archive.add(path,arcname='.spmforge/'+name,filter=source_filter)

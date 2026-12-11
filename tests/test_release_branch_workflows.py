@@ -144,6 +144,8 @@ class SourceArtifactTransferTests(unittest.TestCase):
             (wrapper/'scripts/spm/build_apple_xcframework.py').write_text('build recipe')
             (wrapper/'config/release-inputs.json').write_text('{"upstream_commit":"'+'a'*40+'"}')
             (wrapper/'docs/how-to-build/swiftpm-binary-package.md').write_text('build instructions')
+            (wrapper/'LICENSE').write_bytes(b'GPL license')
+            (wrapper/'docs/how-to-build/upstream-notices.txt').write_bytes(b'upstream notices')
             helper=REPO_ROOT/'scripts/spm/archive_source.py'
             if helper.exists():
                 shutil.copy2(helper,wrapper/'scripts/spm/archive_source.py')
@@ -162,4 +164,9 @@ class SourceArtifactTransferTests(unittest.TestCase):
                 self.assertEqual(archive.extractfile(members['.spmforge/generated/foam_spm_bridge.C']).read(),b'exact bridge translation unit')
                 self.assertIn('.spmforge/scripts/spm/build_apple_xcframework.py',members)
                 self.assertIn('.spmforge/config/release-inputs.json',members)
+                self.assertEqual(archive.extractfile(members['.spmforge/LICENSE']).read(),b'GPL license')
+                self.assertEqual(
+                    archive.extractfile(members['.spmforge/docs/how-to-build/upstream-notices.txt']).read(),
+                    b'upstream notices',
+                )
                 self.assertNotIn('.git/private',members)

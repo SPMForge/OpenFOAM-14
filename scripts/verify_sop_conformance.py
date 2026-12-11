@@ -42,15 +42,12 @@ def _load_platform_deployment_targets(repo_root: Path) -> dict[str, str]:
 
 
 def _assert_license_conformance(repo_root: Path) -> None:
-    copying_path = repo_root / "COPYING"
+    notices_path = repo_root / "docs" / "how-to-build" / "upstream-notices.txt"
     license_path = repo_root / "LICENSE"
-    require(copying_path.exists(), "OpenFOAM-14 must include root COPYING file")
-    require(license_path.exists(), "OpenFOAM-14 must include root LICENSE file or symlink")
-    require(license_path.is_symlink() and license_path.readlink() == Path("COPYING"), "OpenFOAM-14 root LICENSE must be a relative symlink to COPYING")
-    copying_text = read_text(copying_path)
-    license_text = read_text(license_path)
-    require("GNU GENERAL PUBLIC LICENSE" in copying_text, "COPYING must contain GNU General Public License")
-    require("GNU GENERAL PUBLIC LICENSE" in license_text, "LICENSE must resolve to GNU General Public License")
+    require(license_path.is_file() and not license_path.is_symlink(), "OpenFOAM-14 must include a regular root LICENSE file")
+    require(notices_path.is_file(), "OpenFOAM-14 must preserve the upstream notices")
+    require("(at your option) any later version" in read_text(notices_path), "upstream notices must preserve the GPL version terms")
+    require("Version 3, 29 June 2007" in read_text(license_path), "LICENSE must contain GNU GPL version 3 text")
 
     readme = read_text(repo_root / "README.md")
     require("## License" in readme, "README must contain ## License section")

@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "upstream_commit": "a4867fc914c10ee10c2f6f83c294c3d3160dd573",
+  "upstream_repository": "https://github.com/OpenFOAM/OpenFOAM-14.git",
+  "upstream_tag": "20261008",
+  "wrapper_inputs_sha256": "507732f3e52a42147b5163f643252621bb03e9a01b6702df7e0e221835ca7868"
+}

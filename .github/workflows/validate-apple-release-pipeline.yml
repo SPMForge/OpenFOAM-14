@@ -66,7 +66,7 @@ jobs:
     needs:
       - verify
       - resolve
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v6
         with:
@@ -208,7 +208,7 @@ jobs:
       SPMFORGE_DEFER_CONSUMERS: "1"
   consumers:
     name: Validate Consumers (${{ matrix.variant }})
-    runs-on: macos-15
+    runs-on: macos-latest
     permissions:
       contents: read
     steps:
@@ -237,7 +237,7 @@ jobs:
       - resolve
       - build
       - consumers
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v6
         with:

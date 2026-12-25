@@ -87,7 +87,9 @@ class ReleaseBranchWorkflowTests(unittest.TestCase):
 
     def test_validate_workflow_runs_on_push_and_pull_request(self) -> None:
         workflow = VALIDATE_WORKFLOW_PATH.read_text()
-        build_job = self._job_section(workflow, "build", "package_contract")
+        build_job = self._job_section(workflow, "build", "consumers")
+        consumers_job = self._job_section(workflow, "consumers", "summary")
+        self.assertIn("validate_package_contract.py", consumers_job)
         self.assertIn("name: Validate Apple Release Pipeline", workflow)
         self.assertIn("push:", workflow)
         self.assertIn("- main", workflow)

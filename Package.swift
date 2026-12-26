@@ -18,8 +18,8 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "OpenFOAM",
-            url: "https://github.com/SPMForge/OpenFOAM-14/releases/download/14.0.20261008-alpha.1/OpenFOAM-14-20261008-apple.xcframework.zip",
-            checksum: "0000000000000000000000000000000000000000000000000000000000000000"
+            url: "https://github.com/SPMForge/OpenFOAM-14/releases/download/14.0.20261008-alpha.5/OpenFOAM-14-20261008-apple.xcframework.zip",
+            checksum: "7bbb42dfc590a09d6bc033938d689c19731cfec5324d5d718a61339b5a006011"
         )
     ]
 )

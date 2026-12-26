@@ -81,3 +81,18 @@ class CIStageTests(unittest.TestCase):
                 }):
                     with self.assertRaises(SystemExit):
                         module.summary()
+
+    def test_classify_scope_disables_rename_detection(self):
+        spec = importlib.util.spec_from_file_location('ci_artifacts_rename_test', ROOT / 'scripts/ci_artifacts.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        captured = {}
+
+        def fake_run(cmd, **_kwargs):
+            captured['cmd'] = cmd
+            return subprocess.CompletedProcess(cmd, 0, 'tests/test_ci_stages.py\ndocs/test_ci_stages.py\n', '')
+
+        with patch.dict(os.environ, {'GITHUB_OUTPUT': ''}), patch.object(module.subprocess, 'run', side_effect=fake_run):
+            result = module.classify_scope('pull_request', 'a' * 40, 'b' * 40)
+        self.assertIn('--no-renames', captured['cmd'])
+        self.assertEqual(result['validation_scope'], 'full')

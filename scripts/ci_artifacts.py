@@ -41,7 +41,7 @@ def classify_scope(event, base_sha, head_sha, repo_root=None):
         }
     else:
         process = subprocess.run(
-            ['git', 'diff', '--name-only', base_sha, head_sha],
+            ['git', 'diff', '--no-renames', '--name-only', base_sha, head_sha],
             cwd=repo_root or ROOT,
             capture_output=True,
             text=True,

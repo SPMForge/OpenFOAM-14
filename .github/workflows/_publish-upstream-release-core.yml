@@ -112,7 +112,7 @@ jobs:
       - verify
       - resolve
     if: needs.resolve.outputs.release_mode != 'skip' && needs.resolve.outputs.release_mode != 'metadata'
-    runs-on: macos-15
+    runs-on: macos-latest
     strategy:
       fail-fast: false
       matrix:
@@ -264,29 +264,65 @@ jobs:
       SPMFORGE_EXPECTED_UPSTREAM_COMMIT: ${{ needs.resolve.outputs.upstream_commit }}
       SPMFORGE_DEFER_CONSUMERS: "1"
   consumers:
-    name: Validate Consumers (${{ matrix.variant }})
-    runs-on: macos-15
+    name: Validate Consumers
+    runs-on: macos-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: 3.x
       - name: Download final archives
+        id: download-openfoam-artifacts
+        continue-on-error: true
         uses: actions/download-artifact@v8
         with:
-          name: spm-${{ matrix.variant }}
+          name: spm-OpenFOAM
+          path: ${{ runner.temp }}/consumer-inputs
+      - name: Retry download final archives
+        id: retry-download-openfoam-artifacts
+        if: steps.download-openfoam-artifacts.outcome != 'success'
+        uses: actions/download-artifact@v8
+        with:
+          name: spm-OpenFOAM
           path: ${{ runner.temp }}/consumer-inputs
       - name: Run Debug and Release consumers
-        run: python3 scripts/ci_artifacts.py consumers --root "$RUNNER_TEMP/consumer-inputs" --product "${{ matrix.variant }}"
+        run: python3 scripts/ci_artifacts.py consumers --root "$RUNNER_TEMP/consumer-inputs" --product "OpenFOAM"
+      - name: Validate downloaded XCFramework archives
+        run: |
+          python3 scripts/spm/validate_mergeable_xcframework.py \
+            --require-platform ios \
+            --require-platform ios-simulator \
+            --require-platform ios-maccatalyst \
+            --require-platform macos \
+            --require-platform tvos \
+            --require-platform tvos-simulator \
+            --require-platform watchos \
+            --require-platform watchos-simulator \
+            --require-platform xros \
+            --require-platform xros-simulator \
+            "$RUNNER_TEMP/consumer-inputs"/OpenFOAM-14-*.xcframework.zip
+      - name: Validate generated package contract
+        run: |
+          python3 scripts/spm/validate_package_contract.py \
+            --release-metadata "$RUNNER_TEMP/consumer-inputs/OpenFOAM.release.json" \
+            --release-archive "$RUNNER_TEMP/consumer-inputs"/OpenFOAM-14-*.xcframework.zip \
+            --package-tag-override "${{ needs.resolve.outputs.build_tag }}"
+      - name: Validate rendered manifest
+        run: |
+          mkdir -p "$RUNNER_TEMP/consumer-manifest"
+          python3 scripts/spm/render_package.py \
+            --release-metadata "$RUNNER_TEMP/consumer-inputs/OpenFOAM.release.json" \
+            --package-tag-override "${{ needs.resolve.outputs.build_tag }}" \
+            --output "$RUNNER_TEMP/consumer-manifest/Package.swift"
+          swift package dump-package --package-path "$RUNNER_TEMP/consumer-manifest" >/dev/null
     needs:
       - resolve
       - build
-    strategy:
-      fail-fast: false
-      matrix:
-        variant:
-          - OpenFOAM
     env:
       GITHUB_TOKEN: ${{ github.token }}
   release:
@@ -298,7 +334,7 @@ jobs:
       - build
       - consumers
     if: (always() && needs.resolve.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && needs.resolve.outputs.release_mode != 'skip' && needs.resolve.outputs.release_mode != 'metadata') && (needs.consumers.result == 'success' || (needs.resolve.outputs.release_mode == 'skip' && needs.consumers.result == 'skipped'))
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
         with:
@@ -326,20 +362,6 @@ jobs:
         with:
           name: spm-OpenFOAM
           path: artifacts/OpenFOAM
-      - name: Validate downloaded XCFramework archives
-        run: |
-          python3 scripts/spm/validate_mergeable_xcframework.py \
-            --require-platform ios \
-            --require-platform ios-simulator \
-            --require-platform ios-maccatalyst \
-            --require-platform macos \
-            --require-platform tvos \
-            --require-platform tvos-simulator \
-            --require-platform watchos \
-            --require-platform watchos-simulator \
-            --require-platform xros \
-            --require-platform xros-simulator \
-            artifacts/OpenFOAM/OpenFOAM-14-*.xcframework.zip
       - name: Render candidate Package.swift for publication tag selection
         run: |
           python3 scripts/spm/render_package.py \
@@ -399,13 +421,6 @@ jobs:
             echo "- Missing assets: \`${{ steps.release_status.outputs.missing_assets }}\`"
             echo "- Runtime contract: OpenFOAM links Apple SDK system libraries (/usr/lib/libz.1.dylib, /usr/lib/libc++.1.dylib)"
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Validate generated package contract
-        if: ${{ steps.release_status.outputs.mode != 'skip' }}
-        run: |
-          python3 scripts/spm/validate_package_contract.py \
-            --release-metadata artifacts/OpenFOAM/OpenFOAM.release.json \
-            --release-archive artifacts/OpenFOAM/OpenFOAM-14-*.xcframework.zip \
-            --package-tag-override "${{ steps.publication_plan.outputs.final_package_tag }}"
       - name: Render Package.swift
         if: ${{ steps.release_status.outputs.mode != 'skip' }}
         run: |
@@ -413,9 +428,6 @@ jobs:
             --release-metadata artifacts/OpenFOAM/OpenFOAM.release.json \
             --package-tag-override "${{ steps.publication_plan.outputs.final_package_tag }}" \
             --output Package.swift
-      - name: Validate manifest
-        if: ${{ steps.release_status.outputs.mode != 'skip' }}
-        run: swift package dump-package >/dev/null
       - name: Commit and tag release manifest
         if: ${{ steps.release_status.outputs.mode != 'skip' }}
         id: release_commit

@@ -15,7 +15,7 @@ permissions:
   contents: read
 concurrency:
   group: openfoam-14-apple-spm-validate-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -55,18 +55,30 @@ jobs:
       - name: Capture immutable source identity
         id: release_inputs
         run: python3 scripts/release_inputs.py capture --upstream-tag "${{ steps.resolve.outputs.upstream_tag }}" --github-output "$GITHUB_OUTPUT"
+      - name: Classify validation scope
+        id: scope
+        run: |
+          python3 scripts/ci_artifacts.py classify-scope \
+            --event "${{ github.event_name }}" \
+            --base-sha "${{ github.event.pull_request.base.sha || github.event.before }}" \
+            --head-sha "${{ github.sha }}"
     needs: verify
     outputs:
       upstream_tag: ${{ steps.resolve.outputs.upstream_tag }}
       package_tag: ${{ steps.resolve.outputs.package_tag }}
       upstream_commit: ${{ steps.release_inputs.outputs.upstream_commit }}
+      validation_scope: ${{ steps.scope.outputs.validation_scope }}
+      changed_files_count: ${{ steps.scope.outputs.changed_files_count }}
+      fallback_count: ${{ steps.scope.outputs.fallback_count }}
+      scope_reason: ${{ steps.scope.outputs.scope_reason }}
   build:
+    if: needs.resolve.outputs.validation_scope != 'linux-only'
     outputs:
       toolchain: ${{ steps.artifact_inventory.outputs.toolchain }}
     needs:
       - verify
       - resolve
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v6
         with:
@@ -207,37 +219,11 @@ jobs:
       SPMFORGE_EXPECTED_UPSTREAM_COMMIT: ${{ needs.resolve.outputs.upstream_commit }}
       SPMFORGE_DEFER_CONSUMERS: "1"
   consumers:
-    name: Validate Consumers (${{ matrix.variant }})
-    runs-on: macos-15
+    if: needs.resolve.outputs.validation_scope != 'linux-only'
+    name: Validate Consumers
+    runs-on: macos-latest
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-      - name: Download final archives
-        uses: actions/download-artifact@v8
-        with:
-          name: validate-${{ matrix.variant }}
-          path: ${{ runner.temp }}/consumer-inputs
-      - name: Run Debug and Release consumers
-        run: python3 scripts/ci_artifacts.py consumers --root "$RUNNER_TEMP/consumer-inputs" --product "${{ matrix.variant }}"
-    needs:
-      - resolve
-      - build
-    strategy:
-      fail-fast: false
-      matrix:
-        variant:
-          - OpenFOAM
-    env:
-      GITHUB_TOKEN: ${{ github.token }}
-  package_contract:
-    needs:
-      - resolve
-      - build
-      - consumers
-    runs-on: macos-15
     steps:
       - uses: actions/checkout@v6
         with:
@@ -248,25 +234,31 @@ jobs:
           python-version: 3.x
       - continue-on-error: true
         id: download-openfoam-artifacts
-        name: Download OpenFOAM validation artifacts
+        name: Download final archives
         uses: actions/download-artifact@v8
         with:
           name: validate-OpenFOAM
-          path: artifacts/OpenFOAM
+          path: ${{ runner.temp }}/consumer-inputs
       - id: retry-download-openfoam-artifacts
         if: steps.download-openfoam-artifacts.outcome != 'success'
-        name: Retry download OpenFOAM validation artifacts
+        name: Retry download final archives
         uses: actions/download-artifact@v8
         with:
           name: validate-OpenFOAM
-          path: artifacts/OpenFOAM
+          path: ${{ runner.temp }}/consumer-inputs
+      - name: Run Debug and Release consumers
+        run: python3 scripts/ci_artifacts.py consumers --root "$RUNNER_TEMP/consumer-inputs" --product "OpenFOAM"
       - id: validate-generated-package-contract
         name: Validate generated package contract
         run: |
           python3 scripts/spm/validate_package_contract.py \
-            --release-metadata artifacts/OpenFOAM/OpenFOAM.release.json \
-            --release-archive artifacts/OpenFOAM/OpenFOAM-14-*.xcframework.zip
-    name: Validate Package Contract
+            --release-metadata "$RUNNER_TEMP/consumer-inputs/OpenFOAM.release.json" \
+            --release-archive "$RUNNER_TEMP/consumer-inputs"/OpenFOAM-14-*.xcframework.zip
+    needs:
+      - resolve
+      - build
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
   summary:
     name: Summary
     runs-on: ubuntu-latest
@@ -286,7 +278,6 @@ jobs:
       - resolve
       - build
       - consumers
-      - package_contract
     if: always()
 defaults:
   run:
